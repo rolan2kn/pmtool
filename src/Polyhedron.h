@@ -61,16 +61,15 @@ public:
     bool intersect(const Polyhedron& newPoly);
 
     bool isRegular();
+    // One piece, without holes through it, and with a surface that never touches or crosses itself
     bool isSimple();
+    // Simple and without dents. Neither depends on the direction of the faces.
     bool isConvex();
     // npoint is an index of PointRepository. A point on the surface counts as inside.
     bool inside(int npoint);
 
     bool contains(const Polyhedron& p) const;
-    int pointIntersections(int point);
     BoundingSphereTree* getBoundingSphere() const;
-    bool left(int npoint);
-    bool rigth(int npoint);
     float area2();
     std::vector<Polyhedron*> triangulate();
 

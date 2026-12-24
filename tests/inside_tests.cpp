@@ -4,46 +4,13 @@
 #include <functional>
 #include <random>
 #include <vector>
+#include "shapes.h"
 #include "test_runner.h"
 #include "../src/Polyhedron.h"
 
 namespace {
 
-typedef std::vector<std::vector<int>> Faces;
 typedef std::function<bool(int, int, int)> Expected;
-
-// Vertical walls and lids over a polygon given counter-clockwise. `first` rotates the lids, which
-// changes how they are cut into triangles.
-Faces prism(const std::vector<std::pair<int, int>>& base, int z0, int z1, int first = 0)
-{
-    int n = base.size();
-    std::vector<int> low, high;
-    for (auto& p : base)
-    {
-        low.push_back(addPoint(p.first, p.second, z0));
-        high.push_back(addPoint(p.first, p.second, z1));
-    }
-    Faces faces;
-    for (int i = 0; i < n; i++)
-        faces.push_back({low[i], low[(i + 1) % n], high[(i + 1) % n], high[i]});
-    std::rotate(low.begin(), low.begin() + first, low.end());
-    std::rotate(high.begin(), high.begin() + first, high.end());
-    std::reverse(low.begin(), low.end());
-    faces.push_back(low);
-    faces.push_back(high);
-    return faces;
-}
-
-Faces box(int a, int b) { return prism({{a, a}, {b, a}, {b, b}, {a, b}}, a, b); }
-
-void append(Faces& faces, const Faces& more) { faces.insert(faces.end(), more.begin(), more.end()); }
-
-Faces turned(Faces faces)
-{
-    for (auto& face : faces)
-        std::reverse(face.begin(), face.end());
-    return faces;
-}
 
 std::string text(int x, int y, int z)
 {
@@ -90,21 +57,7 @@ void testNotConvex()
 
 void testDonut()
 {
-    int p[4][4];            // corners of the square and of its hole, below and above
-    int xy[4][4][2] = {{{0, 0}, {9, 0}, {9, 9}, {0, 9}}, {{3, 3}, {6, 3}, {6, 6}, {3, 6}}};
-    for (int ring = 0; ring < 4; ring++)
-        for (int i = 0; i < 4; i++)
-            p[ring][i] = addPoint(xy[ring % 2][i][0], xy[ring % 2][i][1], ring < 2 ? 0 : 3);
-    Faces faces;
-    for (int i = 0; i < 4; i++)
-    {
-        int j = (i + 1) % 4;
-        faces.push_back({p[0][i], p[0][j], p[2][j], p[2][i]});      // outer wall
-        faces.push_back({p[1][j], p[1][i], p[3][i], p[3][j]});      // wall of the hole
-        faces.push_back({p[2][i], p[2][j], p[3][j], p[3][i]});      // above
-        faces.push_back({p[0][j], p[0][i], p[1][i], p[1][j]});      // below
-    }
-    checkGrid(faces, -2, 11, [](int x, int y, int z) {
+    checkGrid(donut(), -2, 11, [](int x, int y, int z) {
         return between(0, z, 3) && between(0, x, 9) && between(0, y, 9) && !(x > 3 && x < 6 && y > 3 && y < 6);
     }, "donut");
 }
