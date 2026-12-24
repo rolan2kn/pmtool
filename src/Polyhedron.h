@@ -18,11 +18,23 @@ class Polyhedron {
 private:
     vector<Face*> faces;
     vector<Vertex*> vertexes;
-    vector<HalfEdge*> edges;
+    vector<HalfEdge*> edges;        // half-edges: every edge of the solid is here twice
+
+    void clear();
 public:
     Polyhedron();
+    ~Polyhedron();
+    // A copy would share the faces, edges and vertices, and both would delete them
+    Polyhedron(const Polyhedron&) = delete;
+    Polyhedron& operator=(const Polyhedron&) = delete;
+
     vector<int>* getLink(int point);
 
+    // Each face is the list of its points, as indices of PointRepository, in order around the face.
+    // All the faces must turn the same way: counter-clockwise seen from outside.
+    // Replaces the current content. If the faces are not a closed solid it returns false and the
+    // polyhedron stays empty.
+    bool buildFromFaces(const std::vector<std::vector<int>>& faceList);
     void buildFromPoints(std::vector<int> pointcloud);
     int addVertex(int pointIndex);
     int addFace();

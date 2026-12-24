@@ -3,6 +3,7 @@
 //
 
 #include "Polyhedron.h"
+#include <set>
 
 Polyhedron::Polyhedron():faces(), vertexes(), edges()
 {
@@ -29,6 +30,98 @@ vector<int>* Polyhedron::getLink(int point)
     return linkIndexes;
 }
 
+Polyhedron::~Polyhedron()
+{
+    this->clear();
+}
+
+void Polyhedron::clear()
+{
+    for (Face* face: faces)
+        delete face;
+    for (HalfEdge* edge: edges)
+        delete edge;
+    for (Vertex* vertex: vertexes)
+        delete vertex;
+
+    faces.clear();
+    edges.clear();
+    vertexes.clear();
+}
+
+/**
+ * A surface is closed when every edge has exactly two faces, one on each side. Two faces that turn
+ * the same way cross their common edge in opposite directions, so each directed edge P->Q must
+ * appear once and Q->P must appear too. That single rule finds holes (Q->P is missing), and flipped
+ * faces or edges with more than two faces (P->Q is repeated).
+ *
+ * Everything is checked before creating anything, so a rejected shape leaves nothing to undo.
+ */
+bool Polyhedron::buildFromFaces(const vector<vector<int>>& faceList)
+{
+    this->clear();
+
+    map<pair<int, int>, HalfEdge*> directedEdges;       // (P, Q) -> half-edge from P to Q
+
+    for (const vector<int>& points: faceList)
+    {
+        int count = points.size();
+        if (count < 3 || set<int>(points.begin(), points.end()).size() != points.size())
+            return false;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (PointRepository::instance()->getPoint(points[i]) == nullptr)
+                return false;
+
+            pair<int, int> edge(points[i], points[(i+1) % count]);
+            if (!directedEdges.insert(make_pair(edge, nullptr)).second)
+                return false;
+        }
+    }
+
+    for (auto& item: directedEdges)
+    {
+        if (directedEdges.count(make_pair(item.first.second, item.first.first)) == 0)
+            return false;
+    }
+
+    map<int, Vertex*> vertexOfPoint;
+
+    for (const vector<int>& points: faceList)
+    {
+        Face* face = new Face();
+        faces.push_back(face);
+
+        HalfEdge* cursor = face->buildFromPoints(points);
+        for (size_t i = 0; i < points.size(); i++)
+        {
+            // Face creates its own vertices. Here all the faces around a point share one, so that
+            // vertexes has each corner of the solid only once.
+            Vertex*& shared = vertexOfPoint[points[i]];
+            if (shared == nullptr)
+            {
+                shared = cursor->vertex;
+                vertexes.push_back(shared);
+            }
+            else
+            {
+                delete cursor->vertex;
+                cursor->vertex = shared;
+            }
+
+            edges.push_back(cursor);
+            directedEdges[make_pair(points[i], points[(i+1) % points.size()])] = cursor;
+            cursor = cursor->next;
+        }
+    }
+
+    for (auto& item: directedEdges)
+        item.second->pair = directedEdges[make_pair(item.first.second, item.first.first)];
+
+    return !faces.empty();
+}
+
 int Polyhedron::addVertex(int point)
 {
     Vertex* v = new Vertex();
@@ -53,7 +146,7 @@ int Polyhedron::addEdge(int init, int final)
 
 Vertex* Polyhedron::getVertex(int pos)
 {
-    if (pos < 0 || pos > vertexes.size())
+    if (pos < 0 || pos >= vertexes.size())
         return nullptr;
 
     return vertexes[pos];
@@ -61,7 +154,7 @@ Vertex* Polyhedron::getVertex(int pos)
 
 Vertex* Polyhedron::getVertex(int pos) const
 {
-    if (pos < 0 || pos > vertexes.size())
+    if (pos < 0 || pos >= vertexes.size())
         return nullptr;
 
     return vertexes[pos];
@@ -87,28 +180,28 @@ POINT* Polyhedron::getPoint(int pos) const
 
 Face* Polyhedron::getFace(int pos)
 {
-    if(0 > pos || faces.size() < pos)
+    if(0 > pos || pos >= faces.size())
         return nullptr;
     return faces[pos];
 }
 
 Face* Polyhedron::getFace(int pos) const
 {
-    if(0 > pos || faces.size() < pos)
+    if(0 > pos || pos >= faces.size())
         return nullptr;
     return faces[pos];
 }
 
 HalfEdge* Polyhedron::getEdge(int pos)
 {
-    if(0 > pos || edges.size() < pos)
+    if(0 > pos || pos >= edges.size())
         return nullptr;
     return edges[pos];
 }
 
 HalfEdge* Polyhedron::getEdge(int pos) const
 {
-    if(0 > pos || edges.size() < pos)
+    if(0 > pos || pos >= edges.size())
         return nullptr;
     return edges[pos];
 }

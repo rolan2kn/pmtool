@@ -45,3 +45,4 @@ add_test_program(delaunay_tests random_points point_on_edge duplicates grid menu
 add_test_program(polygon_tests simple_polygon_shapes simple_polygon_random)
 add_test_program(sphere_tests sphere_two_points sphere_three_points sphere_four_points sphere_center_of_mass
         sphere_destructor sphere_point_cloud polyhedron_contains)
+add_test_program(polyhedron_tests polyhedron_closed_solids polyhedron_open_shapes polyhedron_bad_faces polyhedron_rebuild)
