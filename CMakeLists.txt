@@ -23,21 +23,7 @@ add_library(pmtool_core STATIC
         src/vertex_avl_tree.cpp src/vertex_avl_tree.h
         src/TriangulationTestCaseGenerator.cpp src/TriangulationTestCaseGenerator.h
         src/DrawTriangulation.cpp src/DrawTriangulation.h
-        src/HalfEdgeTestCaseGenerator.cpp src/HalfEdgeTestCaseGenerator.h
-        src/simplices_package/Simplex.cpp src/simplices_package/Simplex.h
-        src/simplices_package/SimplexRepository.cpp src/simplices_package/SimplexRepository.h
-        src/simplices_package/Filtration.cpp src/simplices_package/Filtration.h
-        src/simplices_package/SimplicialComplexBuilder.cpp src/simplices_package/SimplicialComplexBuilder.h
-        src/simplices_package/SweepHiperPlane.cpp src/simplices_package/SweepHiperPlane.h
-        src/simplices_package/CoverSphereTree.cpp src/simplices_package/CoverSphereTree.h
-        src/simplices_package/KnnClassificator.cpp src/simplices_package/KnnClassificator.h
-        src/simplices_package/SphereDraw.cpp src/simplices_package/SphereDraw.h
-        src/simplices_package/SimplexTree.cpp src/simplices_package/SimplexTree.h
-        src/testing_simplices/CoverSphereTreeTestCaseGenerator.cpp src/testing_simplices/CoverSphereTreeTestCaseGenerator.h
-        src/testing_simplices/SystemInformation.cpp src/testing_simplices/SystemInformation.h
-        src/testing_simplices/SimplexTreeTestCaseGenerator.cpp src/testing_simplices/SimplexTreeTestCaseGenerator.h
-        src/testing_simplices/SCBuilderTestCaseGenerator.cpp src/testing_simplices/SCBuilderTestCaseGenerator.h
-        src/testing_simplices/SweepHiperPlaneTestCaseGenerator.cpp src/testing_simplices/SweepHiperPlaneTestCaseGenerator.h)
+        src/HalfEdgeTestCaseGenerator.cpp src/HalfEdgeTestCaseGenerator.h)
 target_link_libraries(pmtool_core -lglut -lGL -lGLU)
 
 add_executable(pmtool main.cpp)
