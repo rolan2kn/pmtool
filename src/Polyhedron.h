@@ -74,10 +74,13 @@ public:
     std::vector<Polyhedron*> triangulate();
 
     Polyhedron* getDualPolyhedron();
-    vector<Face*>* getConvexHull();
+    // The smallest convex solid with all the vertices inside, made of triangles that turn
+    // counter-clockwise seen from outside. Its vertices are only the real corners.
+    // Returns nullptr if all the points are on one plane. The caller deletes the result.
+    Polyhedron* getConvexHull();
     vector<Face*>* giftWrapping();
     vector<Face*>* grahamScan();
-    vector<Face*>* incremental();
+    Polyhedron* incremental();
 
     friend std::ostream& operator<<(std::ostream& os, const Polyhedron* poly);
     friend std::ostream& operator<<(std::ostream& os, const Polyhedron& poly);
