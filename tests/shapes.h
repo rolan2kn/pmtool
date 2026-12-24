@@ -6,8 +6,10 @@
 #include <utility>
 #include <vector>
 #include "test_runner.h"
+#include "../src/Polyhedron.h"
 
 typedef std::vector<std::vector<int>> Faces;
+typedef __int128 Int;
 
 // Vertical walls and lids over a polygon given counter-clockwise. `first` rotates the lids, which
 // changes how they are cut into triangles.
@@ -60,6 +62,25 @@ inline Faces donut()
         faces.push_back({p[0][j], p[0][i], p[1][i], p[1][j]});      // below
     }
     return faces;
+}
+
+// Six times the volume. Positive when the faces turn counter-clockwise seen from outside.
+inline Int volume6(const Polyhedron& solid)
+{
+    Int total = 0;
+    for (int f = 0; f < solid.getFaceCount(); f++)
+    {
+        HalfEdge* first = solid.getFace(f)->edge;
+        for (HalfEdge* e = first->next; e->next != first; e = e->next)
+        {
+            POINT* a = PointRepository::instance()->getPoint(first->vertex->pointIndex);
+            POINT* b = PointRepository::instance()->getPoint(e->vertex->pointIndex);
+            POINT* c = PointRepository::instance()->getPoint(e->next->vertex->pointIndex);
+            total += a->x * (Int(b->y) * c->z - Int(b->z) * c->y) - a->y * (Int(b->x) * c->z - Int(b->z) * c->x) +
+                     a->z * (Int(b->x) * c->y - Int(b->y) * c->x);
+        }
+    }
+    return total;
 }
 
 #endif //PMTOOL_SHAPES_H
