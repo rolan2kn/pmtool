@@ -52,3 +52,5 @@ add_test_program(inside_tests inside_convex inside_not_convex inside_donut insid
 add_test_program(shape_tests shape_known shape_holes_and_pieces shape_crossings shape_bent_faces shape_random)
 add_test_program(hull_tests hull_known hull_same_place hull_no_volume hull_solids hull_big_coordinates hull_random_clouds)
 add_test_program(triangulate_tests triangulate_convex triangulate_points_in_line triangulate_not_convex triangulate_random_hulls)
+add_test_program(generator_tests generator_table generator_default_joint generator_cut_in_tetrahedra
+        generator_small_radius generator_impossible)
