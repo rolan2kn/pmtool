@@ -46,3 +46,5 @@ add_test_program(polygon_tests simple_polygon_shapes simple_polygon_random)
 add_test_program(sphere_tests sphere_two_points sphere_three_points sphere_four_points sphere_center_of_mass
         sphere_destructor sphere_point_cloud polyhedron_contains)
 add_test_program(polyhedron_tests polyhedron_closed_solids polyhedron_open_shapes polyhedron_bad_faces polyhedron_rebuild)
+add_test_program(inside_tests inside_convex inside_not_convex inside_donut inside_several_surfaces inside_bent_face
+        inside_random_tetrahedra inside_nothing)

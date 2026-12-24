@@ -63,6 +63,7 @@ public:
     bool isRegular();
     bool isSimple();
     bool isConvex();
+    // npoint is an index of PointRepository. A point on the surface counts as inside.
     bool inside(int npoint);
 
     bool contains(const Polyhedron& p) const;

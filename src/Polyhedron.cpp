@@ -3,7 +3,127 @@
 //
 
 #include "Polyhedron.h"
+#include <cmath>
 #include <set>
+
+namespace {
+
+// Products of three coordinates do not fit in an int, and 128 bits never overflow with them
+typedef __int128 Int;
+
+struct Vec
+{
+    Int x, y, z;
+};
+
+Vec cross(const Vec& a, const Vec& b)
+{
+    return {a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x};
+}
+
+Int dot(const Vec& a, const Vec& b)
+{
+    return a.x*b.x + a.y*b.y + a.z*b.z;
+}
+
+Vec minus(const Vec& a, const Vec& b)
+{
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+bool isZero(const Vec& a)
+{
+    return a.x == 0 && a.y == 0 && a.z == 0;
+}
+
+/**
+ * The functions below receive the corners of a face relative to the query point, so the query point
+ * is always the origin.
+ */
+
+// The origin is between a and b when they point in opposite directions
+bool segmentHasOrigin(const Vec& a, const Vec& b)
+{
+    return isZero(cross(a, b)) && dot(a, b) <= 0;
+}
+
+bool faceHasOrigin(const vector<Vec>& face)
+{
+    int count = face.size();
+    for (int i = 0; i < count; i++)
+    {
+        if (segmentHasOrigin(face[i], face[(i+1) % count]))
+            return true;
+    }
+
+    // Twice the area vector of the face: unlike the cross product of the first two edges, it is
+    // right for a face with a notch or with three points in line
+    Vec normal = {0, 0, 0};
+    for (int i = 0; i < count; i++)
+    {
+        Vec c = cross(minus(face[i], face[0]), minus(face[(i+1) % count], face[0]));
+        normal = {normal.x + c.x, normal.y + c.y, normal.z + c.z};
+    }
+
+    bool flat = true;
+    for (const Vec& corner: face)
+        flat = flat && dot(normal, minus(corner, face[0])) == 0;
+
+    if (!flat)
+    {
+        // Not on one plane: its surface is the same triangles that getSolidAngle() uses
+        for (int i = 1; i+1 < count; i++)
+        {
+            if (faceHasOrigin({face[0], face[i], face[i+1]}))
+                return true;
+        }
+        return false;
+    }
+
+    if (isZero(normal) || dot(normal, face[0]) != 0)        // no area, or the plane misses the origin
+        return false;
+
+    // Seen along the axis where the face looks largest, this is the 2D problem: count the edges
+    // crossed by a ray. It is exact here, and the points on an edge were found above.
+    Int nx = normal.x < 0 ? -normal.x : normal.x;
+    Int ny = normal.y < 0 ? -normal.y : normal.y;
+    Int nz = normal.z < 0 ? -normal.z : normal.z;
+    Int Vec::*u = &Vec::x, Vec::*v = &Vec::y;
+    if (nx >= ny && nx >= nz)
+        u = &Vec::z;
+    else if (ny >= nz)
+        v = &Vec::z;
+
+    bool inside = false;
+    for (int i = 0; i < count; i++)
+    {
+        const Vec &a = face[i], &b = face[(i+1) % count];
+        if ((a.*v > 0) != (b.*v > 0))
+        {
+            Int turn = a.*u * (b.*v) - a.*v * (b.*u);
+            if ((turn > 0) == (b.*v > a.*v))
+                inside = !inside;
+        }
+    }
+    return inside;
+}
+
+/**
+ * Part of the view that the triangle a, b, c covers from the origin, from -2*pi to 2*pi. The sign
+ * tells which side of the triangle is seen. (Van Oosterom and Strackee, 1983)
+ */
+long double getSolidAngle(const Vec& a, const Vec& b, const Vec& c)
+{
+    Int volume = dot(a, cross(b, c));
+    if (volume == 0)            // seen edge-on: it covers nothing
+        return 0;
+
+    long double la = sqrtl(dot(a, a)), lb = sqrtl(dot(b, b)), lc = sqrtl(dot(c, c));
+    long double divisor = la*lb*lc + dot(a, b)*lc + dot(a, c)*lb + dot(b, c)*la;
+    return 2*atan2l(volume, divisor);
+}
+
+}
 
 Polyhedron::Polyhedron():faces(), vertexes(), edges()
 {
@@ -372,9 +492,45 @@ bool Polyhedron::isConvex()
     return true;
 }
 
+/**
+ * Adds the part of the view that every face covers from the point. From inside, the faces cover the
+ * whole sphere, 4*pi. From outside, each direction that enters the solid also leaves it, so the
+ * fronts and the backs cancel to 0.
+ *
+ * Why not count the faces crossed by a ray: with integer coordinates the ray often goes through an
+ * edge or a corner, and then the count depends on special cases. Here there are none.
+ *
+ * Only the surface needs its own check, because the sum jumps there. It is done first and with
+ * integers, so rounding never decides it.
+ */
 bool Polyhedron::inside(int npoint)
 {
-    return pointIntersections(npoint) % 2 != 0;
+    POINT* point = PointRepository::instance()->getPoint(npoint);
+    if (point == nullptr)
+        return false;
+
+    long double angle = 0;
+    for (Face* face: faces)
+    {
+        vector<Vec> corners;
+        HalfEdge* cursor = face->edge;
+        if (cursor == nullptr)          // addFace() creates faces without edges
+            continue;
+        do {
+            POINT* p = PointRepository::instance()->getPoint(cursor->vertex->pointIndex);
+            corners.push_back({Int(p->x) - point->x, Int(p->y) - point->y, Int(p->z) - point->z});
+            cursor = cursor->next;
+        } while (cursor != face->edge);
+
+        if (faceHasOrigin(corners))
+            return true;
+
+        for (size_t i = 1; i+1 < corners.size(); i++)
+            angle += getSolidAngle(corners[0], corners[i], corners[i+1]);
+    }
+
+    // 0 or 4*pi, so the limit is in the middle. Negative when the faces are clockwise from outside.
+    return fabsl(angle) > 2*acosl(-1.0L);
 }
 
 int Polyhedron::pointIntersections(int npoint)
