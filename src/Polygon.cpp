@@ -340,6 +340,23 @@ bool Polygon::isSimple()
 //     Input:
 //     Return: false = is NOT simple
 //             true  = IS simple
+    if (head_edge == nullptr || head_edge->face->getVertexesCount() < 3)
+        return false;
+
+    // The sweep skips consecutive edges because they always share a vertex, so check here that
+    // they share nothing else: no empty edge, and no edge folded back over the previous one.
+    HalfEdge* cursor = head_edge;
+    do {
+        POINT* a = this->getPoint(cursor->vertex->pointIndex);
+        POINT* b = this->getPoint(cursor->next->vertex->pointIndex);
+        POINT* c = this->getPoint(cursor->next->next->vertex->pointIndex);
+        Vector3D back(*b, *a), forward(*b, *c);
+
+        if (*a == *b || (back.x*forward.y == back.y*forward.x && back.dot(forward) > 0))
+            return false;
+        cursor = cursor->next;
+    } while (cursor != head_edge);
+
     EventQueue  Eq(head_edge);
     SweepLine   SL(head_edge);
     Event*      e;                 // the current event
@@ -359,7 +376,7 @@ bool Polygon::isSimple()
         else {                     // process a right vertex
             s = e->otherEnd->seg;
             if (SL.intersect( s->above, s->below))
-                return true;          // Pn is NOT simple
+                return false;         // Pn is NOT simple
             SL.remove(s);     // remove it from the sweep line
         }
     }
