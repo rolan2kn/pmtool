@@ -3,124 +3,55 @@
 //
 
 #include "Polyhedron.h"
+#include "ExactGeometry.h"
+#include <algorithm>
 #include <cmath>
+#include <queue>
 #include <set>
+
+using namespace exact;
 
 namespace {
 
-// Products of three coordinates do not fit in an int, and 128 bits never overflow with them
-typedef __int128 Int;
-
-struct Vec
+Vec toVec(int pointIndex)
 {
-    Int x, y, z;
-};
-
-Vec cross(const Vec& a, const Vec& b)
-{
-    return {a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x};
+    POINT* p = PointRepository::instance()->getPoint(pointIndex);
+    return {p->x, p->y, p->z};
 }
 
-Int dot(const Vec& a, const Vec& b)
+vector<int> getCorners(const Face* face)
 {
-    return a.x*b.x + a.y*b.y + a.z*b.z;
-}
+    vector<int> corners;
+    HalfEdge* cursor = face->edge;
+    if (cursor == nullptr)
+        return corners;
+    do {
+        corners.push_back(cursor->vertex->pointIndex);
+        cursor = cursor->next;
+    } while (cursor != face->edge);
 
-Vec minus(const Vec& a, const Vec& b)
-{
-    return {a.x - b.x, a.y - b.y, a.z - b.z};
-}
-
-bool isZero(const Vec& a)
-{
-    return a.x == 0 && a.y == 0 && a.z == 0;
+    return corners;
 }
 
 /**
- * The functions below receive the corners of a face relative to the query point, so the query point
- * is always the origin.
+ * The surface as flat pieces. A flat face is one piece. A face whose points are not on one plane is
+ * the triangles that join its first point to the others, the same ones that inside() uses.
  */
-
-// The origin is between a and b when they point in opposite directions
-bool segmentHasOrigin(const Vec& a, const Vec& b)
+vector<Piece> getPieces(const vector<Face*>& faces)
 {
-    return isZero(cross(a, b)) && dot(a, b) <= 0;
-}
-
-bool faceHasOrigin(const vector<Vec>& face)
-{
-    int count = face.size();
-    for (int i = 0; i < count; i++)
+    vector<Piece> pieces;
+    for (const Face* face: faces)
     {
-        if (segmentHasOrigin(face[i], face[(i+1) % count]))
-            return true;
-    }
-
-    // Twice the area vector of the face: unlike the cross product of the first two edges, it is
-    // right for a face with a notch or with three points in line
-    Vec normal = {0, 0, 0};
-    for (int i = 0; i < count; i++)
-    {
-        Vec c = cross(minus(face[i], face[0]), minus(face[(i+1) % count], face[0]));
-        normal = {normal.x + c.x, normal.y + c.y, normal.z + c.z};
-    }
-
-    bool flat = true;
-    for (const Vec& corner: face)
-        flat = flat && dot(normal, minus(corner, face[0])) == 0;
-
-    if (!flat)
-    {
-        // Not on one plane: its surface is the same triangles that getSolidAngle() uses
-        for (int i = 1; i+1 < count; i++)
+        Piece whole(getCorners(face), toVec);
+        if (whole.isFlat())
         {
-            if (faceHasOrigin({face[0], face[i], face[i+1]}))
-                return true;
+            pieces.push_back(whole);
+            continue;
         }
-        return false;
+        for (size_t i = 1; i+1 < whole.indices.size(); i++)
+            pieces.push_back(Piece({whole.indices[0], whole.indices[i], whole.indices[i+1]}, toVec));
     }
-
-    if (isZero(normal) || dot(normal, face[0]) != 0)        // no area, or the plane misses the origin
-        return false;
-
-    // Seen along the axis where the face looks largest, this is the 2D problem: count the edges
-    // crossed by a ray. It is exact here, and the points on an edge were found above.
-    Int nx = normal.x < 0 ? -normal.x : normal.x;
-    Int ny = normal.y < 0 ? -normal.y : normal.y;
-    Int nz = normal.z < 0 ? -normal.z : normal.z;
-    Int Vec::*u = &Vec::x, Vec::*v = &Vec::y;
-    if (nx >= ny && nx >= nz)
-        u = &Vec::z;
-    else if (ny >= nz)
-        v = &Vec::z;
-
-    bool inside = false;
-    for (int i = 0; i < count; i++)
-    {
-        const Vec &a = face[i], &b = face[(i+1) % count];
-        if ((a.*v > 0) != (b.*v > 0))
-        {
-            Int turn = a.*u * (b.*v) - a.*v * (b.*u);
-            if ((turn > 0) == (b.*v > a.*v))
-                inside = !inside;
-        }
-    }
-    return inside;
-}
-
-/**
- * Part of the view that the triangle a, b, c covers from the origin, from -2*pi to 2*pi. The sign
- * tells which side of the triangle is seen. (Van Oosterom and Strackee, 1983)
- */
-long double getSolidAngle(const Vec& a, const Vec& b, const Vec& c)
-{
-    Int volume = dot(a, cross(b, c));
-    if (volume == 0)            // seen edge-on: it covers nothing
-        return 0;
-
-    long double la = sqrtl(dot(a, a)), lb = sqrtl(dot(b, b)), lc = sqrtl(dot(c, c));
-    long double divisor = la*lb*lc + dot(a, b)*lc + dot(a, c)*lb + dot(b, c)*la;
-    return 2*atan2l(volume, divisor);
+    return pieces;
 }
 
 }
@@ -436,60 +367,101 @@ bool Polyhedron::isRegular()
     return true;
 }
 
+/**
+ * A simple solid has a surface of one piece, without holes through it, that never touches or
+ * crosses itself. The first two only depend on how the faces are connected. The last one depends on
+ * where they are: pulling a corner through the opposite side changes no connection.
+ */
 bool Polyhedron::isSimple()
 {
-    //check simplicity of polyhedron using Euler characteristics
-    // V - F + E = 2
+    if (faces.empty() || edges.empty())
+        return false;
+    for (HalfEdge* edge: edges)
+    {
+        if (edge->pair == nullptr || edge->next == nullptr)     // made with addEdge(), not closed
+            return false;
+    }
+
+    // One piece: every face can be reached from the first one through its edges
+    set<Face*> reached = {faces[0]};
+    queue<Face*> pending;
+    pending.push(faces[0]);
+    while (!pending.empty())
+    {
+        HalfEdge* first = pending.front()->edge;
+        pending.pop();
+        HalfEdge* cursor = first;
+        do {
+            if (reached.insert(cursor->pair->face).second)
+                pending.push(cursor->pair->face);
+            cursor = cursor->next;
+        } while (cursor != first);
+    }
+    if (reached.size() != faces.size())
+        return false;
+
+    // Euler: V - E + F = 2 without holes. Each hole subtracts 2, and each corner where the surface
+    // meets itself subtracts 1. Every edge is two half-edges.
+    int V = vertexes.size(), E = edges.size()/2, F = faces.size();
+    if (V - E + F != 2)
+        return false;
+
+    vector<Piece> pieces = getPieces(faces);
+
+    // Cutting bent faces adds edges, and those must not repeat an edge that already exists
+    map<pair<int, int>, int> uses;
+    for (const Piece& piece: pieces)
+    {
+        if (!piece.isSimple())
+            return false;
+        int count = piece.indices.size();
+        for (int i = 0; i < count; i++)
+        {
+            int a = piece.indices[i], b = piece.indices[(i+1) % count];
+            if (++uses[make_pair(min(a, b), max(a, b))] > 2)
+                return false;
+        }
+    }
+
+    // Sorted along x, a piece only needs to be compared until the first one that starts after it ends
+    sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.low.x < b.low.x; });
+    for (size_t i = 0; i < pieces.size(); i++)
+    {
+        for (size_t j = i+1; j < pieces.size() && pieces[j].low.x <= pieces[i].high.x; j++)
+        {
+            if (pieces[i].crosses(pieces[j]))
+                return false;
+        }
+    }
     return true;
 }
 
+/**
+ * A solid is convex when all its vertices are on the same side of the plane of every face, or on
+ * it. Checking the vertices and not a center finds small dents, and needs no rounding.
+ *
+ * Which side it is depends on the direction of the faces, so it only has to be the same for all.
+ * isSimple() comes after because a surface that covers the same convex shape twice passes too.
+ */
 bool Polyhedron::isConvex()
 {
-    int count = vertexes.size();
-    int numfaces = faces.size();
-    if (numfaces == 0 || count == 0)
-        return false;
+    vector<Vec> corners;
+    for (Vertex* vertex: vertexes)
+        corners.push_back(toVec(vertex->pointIndex));
 
-    POINT* centroid = new POINT();
-    for(int i = 0; i<count;i++) // find the centroid of polyhedron
+    bool above = false, below = false;
+    for (const Piece& piece: getPieces(faces))
     {
-        Vertex* v = vertexes[i];
-        POINT* p = PointRepository::instance()->getPoint(v->pointIndex);
-        centroid->x += p->x;
-        centroid->y += p->y;
-        centroid->z += p->z;
-    }
-    int div = count == 0 ? 1 : count;
-    centroid->x /= div;
-    centroid->y /= div;
-    centroid->z /= div;
-
-    PointRepository::instance()->add(centroid); // add to repository and count is it index because centroid is the last point
-
-    bool sign = true, oldsign = true;
-    Face* f = faces[0];                 // as all face is oriented, we just need the first three vertex to check
-    int a = f->edge->vertex->pointIndex;
-    int b = f->edge->next->vertex->pointIndex;
-    int c = f->edge->next->next->vertex->pointIndex;
-    int d = count;
-
-    sign = (PointRepository::instance()->volume6(a, b, c, d) >= 0);
-    oldsign = sign;
-    for(int i = 1; i < numfaces;i++)        // for any face we check the volume orientation all of this will be the same sign
-    {
-        Face* f = faces[i];                 // as all face is oriented, we just need the first three vertex to check
-        int a = f->edge->vertex->pointIndex;
-        int b = f->edge->next->vertex->pointIndex;
-        int c = f->edge->next->next->vertex->pointIndex;
-
-        sign = PointRepository::instance()->volume6(a, b, c, d) >= 0;
-        if (sign != oldsign) {
-            PointRepository::instance()->remove(d);
-            return false;
+        for (const Vec& corner: corners)
+        {
+            Int side = dot(piece.normal, subtract(corner, piece.corners[0]));
+            above = above || side > 0;
+            below = below || side < 0;
+            if (above && below)
+                return false;
         }
-        oldsign = sign;
     }
-    return true;
+    return this->isSimple();
 }
 
 /**
@@ -505,22 +477,17 @@ bool Polyhedron::isConvex()
  */
 bool Polyhedron::inside(int npoint)
 {
-    POINT* point = PointRepository::instance()->getPoint(npoint);
-    if (point == nullptr)
+    if (PointRepository::instance()->getPoint(npoint) == nullptr)
         return false;
 
     long double angle = 0;
     for (Face* face: faces)
     {
         vector<Vec> corners;
-        HalfEdge* cursor = face->edge;
-        if (cursor == nullptr)          // addFace() creates faces without edges
+        for (int index: getCorners(face))
+            corners.push_back(subtract(toVec(index), toVec(npoint)));
+        if (corners.empty())            // addFace() creates faces without edges
             continue;
-        do {
-            POINT* p = PointRepository::instance()->getPoint(cursor->vertex->pointIndex);
-            corners.push_back({Int(p->x) - point->x, Int(p->y) - point->y, Int(p->z) - point->z});
-            cursor = cursor->next;
-        } while (cursor != face->edge);
 
         if (faceHasOrigin(corners))
             return true;
@@ -531,36 +498,6 @@ bool Polyhedron::inside(int npoint)
 
     // 0 or 4*pi, so the limit is in the middle. Negative when the faces are clockwise from outside.
     return fabsl(angle) > 2*acosl(-1.0L);
-}
-
-int Polyhedron::pointIntersections(int npoint)
-{
-    /**
-     *  1) Draw a horizontal line from npoint to infinity
-
-        1) Count the number of times the line intersects with polyhedron faces.
-
-        2) A point is inside the polyhedron if either count of intersections is odd or
-           point lies on a face of polyhedron.  If none of the conditions is true, then
-           point lies outside polyhedron
-     */
-    int nfaces = faces.size();
-    if (nfaces == 0)
-        return false;
-
-    POINT* point = this->getPoint(npoint);
-    PointRepository::instance()->add(new POINT(2147483647, point->y));
-    int end = PointRepository::instance()->getPointCount()-1;
-
-    int intersectionsNumber = 0;
-    for (int i = 0; i < nfaces; i++)
-    {
-        Face* f = faces[i];
-        if (f->intersectWithSegment(npoint, end))
-            ++intersectionsNumber;
-    }
-
-    return intersectionsNumber;
 }
 
 BoundingSphereTree* Polyhedron::getBoundingSphere() const
@@ -585,16 +522,6 @@ bool Polyhedron::contains(const Polyhedron& p) const
    delete outer;
    delete inner;
    return result;
-}
-
-bool Polyhedron::left(int npoint)
-{
-    return (pointIntersections(npoint) % 2) == 0;
-}
-
-bool Polyhedron::rigth(int npoint)
-{
-    return pointIntersections(npoint) == 0;
 }
 
 float Polyhedron::area2()

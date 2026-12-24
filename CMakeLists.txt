@@ -14,6 +14,7 @@ add_library(pmtool_core STATIC
         src/PointDataGenerator.cpp src/PointDataGenerator.h
         src/TestCaseGenerator.cpp src/TestCaseGenerator.h
         src/Polyhedron.cpp src/Polyhedron.h
+        src/ExactGeometry.cpp src/ExactGeometry.h
         src/SimplePolytopeCheckingHelper.cpp src/SimplePolytopeCheckingHelper.h
         src/avl.cpp src/avl.h
         src/BoundingSphere.cpp src/BoundingSphere.h
@@ -48,3 +49,4 @@ add_test_program(sphere_tests sphere_two_points sphere_three_points sphere_four_
 add_test_program(polyhedron_tests polyhedron_closed_solids polyhedron_open_shapes polyhedron_bad_faces polyhedron_rebuild)
 add_test_program(inside_tests inside_convex inside_not_convex inside_donut inside_several_surfaces inside_bent_face
         inside_random_tetrahedra inside_nothing)
+add_test_program(shape_tests shape_known shape_holes_and_pieces shape_crossings shape_bent_faces shape_random)
