@@ -655,9 +655,37 @@ float Polyhedron::area2()
    return area;
 }
 
+/**
+ * From one corner of a convex solid all the rest can be seen, so joining that corner to every
+ * triangle of the surface fills the solid with tetrahedra. The triangles whose plane goes through
+ * the corner are left out: their tetrahedra would be flat.
+ *
+ * The surface is the one of the hull, which for a convex solid is the same solid. Its faces are
+ * already triangles, and it has no points in the middle of an edge or of a face.
+ *
+ * Other solids are not cut because some of them cannot be, unless new points are added (Schonhardt's
+ * polyhedron is the smallest one).
+ */
 std::vector<Polyhedron*> Polyhedron::triangulate()
 {
-    return std::vector<Polyhedron*>();
+    std::vector<Polyhedron*> tetrahedra;
+    if (!this->isConvex())
+        return tetrahedra;
+
+    Polyhedron* hull = this->getConvexHull();
+    int apex = hull->vertexes[0]->pointIndex;
+    for (const Face* face: hull->faces)
+    {
+        vector<int> t = getCorners(face);
+        if (HullFace(t[0], t[1], t[2]).getSide(toVec(apex)) == 0)
+            continue;
+
+        Polyhedron* tetrahedron = new Polyhedron();
+        tetrahedron->buildFromFaces({{t[0], t[1], t[2]}, {t[0], apex, t[1]}, {t[1], apex, t[2]}, {t[2], apex, t[0]}});
+        tetrahedra.push_back(tetrahedron);
+    }
+    delete hull;
+    return tetrahedra;
 }
 
 Polyhedron* Polyhedron::getConvexHull()

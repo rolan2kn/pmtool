@@ -12,7 +12,6 @@
 namespace {
 
 typedef std::unique_ptr<Polyhedron> Hull;
-typedef __int128 Int;
 
 Hull hullOf(const std::vector<int>& points)
 {
@@ -28,25 +27,6 @@ std::set<int> cornersOf(const Polyhedron& solid)
     for (int i = 0; i < solid.getPointCount(); i++)
         corners.insert(solid.getVertex(i)->pointIndex);
     return corners;
-}
-
-// Six times the volume. Positive when the faces turn counter-clockwise seen from outside.
-Int volume6(const Polyhedron& solid)
-{
-    Int total = 0;
-    for (int f = 0; f < solid.getFaceCount(); f++)
-    {
-        Int c[3][3];
-        HalfEdge* e = solid.getFace(f)->edge;
-        for (int i = 0; i < 3; i++, e = e->next)
-        {
-            POINT* p = PointRepository::instance()->getPoint(e->vertex->pointIndex);
-            c[i][0] = p->x; c[i][1] = p->y; c[i][2] = p->z;
-        }
-        total += c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0]) +
-                 c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0]);
-    }
-    return total;
 }
 
 void checkHull(const std::vector<int>& points, const std::string& what)

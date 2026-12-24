@@ -71,6 +71,8 @@ public:
     bool contains(const Polyhedron& p) const;
     BoundingSphereTree* getBoundingSphere() const;
     float area2();
+    // Cuts a convex solid into tetrahedra that fill it and fit face to face, using only its real
+    // corners. Returns an empty list if it is not convex. The caller deletes the tetrahedra.
     std::vector<Polyhedron*> triangulate();
 
     Polyhedron* getDualPolyhedron();

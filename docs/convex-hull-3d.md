@@ -179,7 +179,10 @@ To run them, from the build folder:
 ctest -R hull_ --output-on-failure
 ```
 
-## Possible next steps
+## Who uses it
 
-- **`triangulate`**: a convex solid can be cut into tetrahedra from one of its corners. The triangles of the hull are the starting point.
+`Polyhedron::triangulate()` cuts a convex solid into tetrahedra by joining one corner of its hull to the triangles of the hull that are not on a plane through that corner. It relies on two properties of the result: the faces are triangles, and the vertices are only real corners.
+
+## Possible next step
+
 - **`PolyhedronGenerator`**: its functions are declared but not written. The original idea is to start from a base polygon, generate a polygonal net with it, adding other polygons if the base alone is not enough, and fold the net until it closes. How to do it is still to be discussed. `buildFromFaces` can link the result and tell whether it closed. Points are integers, so a cube folds exactly, but the corners of most other regular solids would be rounded and their faces might not be perfectly flat.
