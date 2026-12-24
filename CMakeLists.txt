@@ -45,9 +45,17 @@ target_link_libraries(pmtool pmtool_core)
 
 # Tests: run with ctest
 enable_testing()
-add_executable(delaunay_tests tests/delaunay_tests.cpp tests/mesh_check.h)
-target_link_libraries(delaunay_tests pmtool_core)
-foreach(name random_points point_on_edge duplicates grid menu_actions mouse_clicks graham_scan gift_wrapping quick_hull)
-    add_test(NAME ${name} COMMAND delaunay_tests ${name})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 60)
-endforeach()
+function(add_test_program program)
+    add_executable(${program} tests/${program}.cpp)
+    target_link_libraries(${program} pmtool_core)
+    foreach(name ${ARGN})
+        add_test(NAME ${name} COMMAND ${program} ${name})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+    endforeach()
+endfunction()
+
+add_test_program(delaunay_tests random_points point_on_edge duplicates grid menu_actions mouse_clicks
+        graham_scan gift_wrapping quick_hull)
+add_test_program(polygon_tests simple_polygon_shapes simple_polygon_random)
+add_test_program(sphere_tests sphere_two_points sphere_three_points sphere_four_points sphere_center_of_mass
+        sphere_destructor sphere_point_cloud polyhedron_contains)

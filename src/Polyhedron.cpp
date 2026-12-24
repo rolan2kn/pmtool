@@ -324,49 +324,18 @@ BoundingSphereTree* Polyhedron::getBoundingSphere() const
         pointCloud.push_back(vertexes[i]->pointIndex);
     }
 
-    int xmin = PointRepository::instance()->getLowerMostXCoord(pointCloud); // we found the corners of hipercube contains the polyhedron
-    int ymin = PointRepository::instance()->getLowerMostYCoord(pointCloud);
-    int zmin = PointRepository::instance()->getLowerMostZCoord(pointCloud);
-
-    int xmax = PointRepository::instance()->getUpperMostXCoord(pointCloud);
-    int ymax = PointRepository::instance()->getUpperMostYCoord(pointCloud);
-    int zmax = PointRepository::instance()->getUpperMostZCoord(pointCloud);
-
-    pointCloud.clear();
-
-    POINT* pxmin = PointRepository::instance()->getPoint(xmin);
-    POINT* pymin = PointRepository::instance()->getPoint(ymin);
-    POINT* pzmin = PointRepository::instance()->getPoint(zmin);
-    POINT* pxmax = PointRepository::instance()->getPoint(xmax);
-    POINT* pymax = PointRepository::instance()->getPoint(ymax);
-    POINT* pzmax = PointRepository::instance()->getPoint(zmax);
-
-    POINT* p0 = new POINT(pxmin->x, pymax->y, pzmin->z); // we build four extreme points f polyhedron
-    POINT* p1 = new POINT(pxmax->x, pymin->y, pzmin->z);
-    POINT* p2 = new POINT(pxmax->x, pymin->y, pzmax->z);
-    POINT* p3 = new POINT(pxmin->x, pxmax->y, pzmax->z);
-
-    int pcount = PointRepository::instance()->getPointCount();
-    PointRepository::instance()->add(p0);
-    PointRepository::instance()->add(p1);
-    PointRepository::instance()->add(p2);
-    PointRepository::instance()->add(p3);
-
-    pointCloud.push_back(pcount);
-    pointCloud.push_back(pcount+1);
-    pointCloud.push_back(pcount+2);
-    pointCloud.push_back(pcount+3);
-
-    BoundingSphereTree* bst = BoundingSphereTree().buildFromPointCloud(&pointCloud); // and found the minimum circumsfere
-
-    pointCloud.clear();
-
-    return bst;
+    return BoundingSphereTree().buildFromPointCloud(&pointCloud);
 }
 
 bool Polyhedron::contains(const Polyhedron& p) const
 {
-   return this->getBoundingSphere()->hasInside(p.getBoundingSphere());
+   // This compares bounding spheres, not the polyhedra: a thin polyhedron can be "contained" by the
+   // sphere of another one and still stick out of its faces.
+   BoundingSphereTree *outer = this->getBoundingSphere(), *inner = p.getBoundingSphere();
+   bool result = outer->hasInside(inner);
+   delete outer;
+   delete inner;
+   return result;
 }
 
 bool Polyhedron::left(int npoint)

@@ -45,6 +45,7 @@ using namespace std;
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <functional>
 #include <stdexcept>
 #include "avl.h"
 #include "PointRepository.h"
@@ -128,18 +129,27 @@ class PointRepository;
                 if (s != 0)
                     return s > 0;
                 else {
-                    if (leftA->x == aleftA->x)     // special case of vertical line.
+                    if (leftA->x == rightA->x)     // special case of vertical line.
                         return leftA->y < aleftA->y;
-                    else
-                        return PointRepository::instance()->areaSign(leftP, rightP, a.rightP) > 0;
+                    s = PointRepository::instance()->areaSign(leftP, rightP, a.rightP);
+                    return (s != 0) ? s > 0 : isBeforeInLine(a);
                 }
             } else {
                 int s = PointRepository::instance()->areaSign(a.leftP, a.rightP, leftP);
                 if (s != 0)
                     return s < 0;
-                else
-                    return PointRepository::instance()->areaSign(a.leftP, a.rightP, rightP) < 0;
+                s = PointRepository::instance()->areaSign(a.leftP, a.rightP, rightP);
+                return (s != 0) ? s < 0 : isBeforeInLine(a);
             }
+        }
+
+        // Two segments in the same line, such as consecutive edges with a vertex in the middle of a
+        // side: neither is below the other, but the tree loses segments unless one of them is first.
+        bool isBeforeInLine(const SLseg& a) const {
+            int order = PointRepository::instance()->computeLexicographicOrder(leftP, a.leftP);
+            if (order == 0)
+                order = PointRepository::instance()->computeLexicographicOrder(rightP, a.rightP);
+            return (order != 0) ? order < 0 : std::less<HalfEdge*>()(edge, a.edge);
         }
 
         bool operator== (const SLseg& a) {

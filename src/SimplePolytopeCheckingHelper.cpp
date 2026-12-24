@@ -108,8 +108,7 @@ bool SweepLine::intersect( SLseg* s1, SLseg* s2)
 EventQueue::EventQueue( HalfEdge *edge )
 {
     ix = 0;
-    vector<int>* p = edge->face->getVertexesIndices();
-    int psize = p->size();
+    int psize = edge->face->getVertexesCount();
     ne = 2 * psize;          // 2 vertex events for each edge
     Edata = (Event*)new Event[ne];
     Eq = (Event**)new Event*[ne];
@@ -122,14 +121,16 @@ EventQueue::EventQueue( HalfEdge *edge )
     for (int i=0; i < psize; i++) {       // init data for edge i
         Eq[2*i]->edge = cursor;
         Eq[2*i+1]->edge = cursor;
-        Eq[2*i]->eV   = (*p)[i];
+        int pi0 = cursor->vertex->pointIndex;
+        int pi1 = cursor->next->vertex->pointIndex;
+        Eq[2*i]->eV   = pi0;
         Eq[2*i]->otherEnd = Eq[2*i+1];
         Eq[2*i+1]->otherEnd = Eq[2*i];
         Eq[2*i]->seg = Eq[2*i+1]->seg = 0;
 
-        int pi1 = (i+1 < psize) ? (*p)[i+1] : (*p)[0];
         Eq[2*i+1]->eV = pi1;
-        if (PointRepository::instance()->computeLexicographicOrder( i, pi1) < 0) { // determine type
+        // compare the points themselves: a position in the polygon is not a point index
+        if (PointRepository::instance()->computeLexicographicOrder( pi0, pi1) < 0) { // determine type
             Eq[2*i]->type   = LEFT;
             Eq[2*i+1]->type = RIGHT;
         }
@@ -140,10 +141,10 @@ EventQueue::EventQueue( HalfEdge *edge )
         cursor = cursor->next;
     }
 
-    // Sort Eq[] by increasing x and y
+    // Sort Eq[] by increasing x and y. Every edge has two events, so there are ne of them.
     int E_compare(const void*, const void*);
 
-    ::qsort( Eq, psize, sizeof(Event*), E_compare );
+    ::qsort( Eq, ne, sizeof(Event*), E_compare );
 }
 
 Event* EventQueue::next()
