@@ -5,6 +5,8 @@
 #include "triangulation.h"
 #include <map>
 
+// The super-triangle is ten times larger than the data, so that every point falls inside it and its
+// corners are far enough to have little influence on the triangles between real points.
 Triangulation::Triangulation(int max) : edgesList(), vertexList(), faceList(), maximum(max*10)
 {
 }
@@ -89,6 +91,7 @@ Triangulation::~Triangulation()
     }
 }
 
+// The locator goes first because it points to the vertices deleted here.
 void Triangulation::reset()
 {
     VertexLocator::instance()->reset();
@@ -115,6 +118,12 @@ void Triangulation::reset()
 
 }
 
+/**
+ * Creates the super-triangle. Starting from a face that contains all the points means that every
+ * insertion is a split of an existing face, with no special case for points outside the mesh.
+ *
+ * Its corners stay in PointRepository and in the mesh, so indices of real points do not start at 0.
+ */
 void Triangulation::initData()
 {
     POINT* pp0 = new POINT(-maximum, -maximum);
@@ -166,7 +175,11 @@ void Triangulation::buildFromPointCloud(const vector<int>& pointCloud)
    }
 }
 
-void Triangulation::addPoint(int queryPoint)
+/**
+ * Inserts one point: find its face, split it, and flip edges until the mesh is Delaunay again.
+ * Returns false, leaving the mesh unchanged, for repeated points and points outside the mesh.
+ */
+bool Triangulation::addPoint(int queryPoint)
 {
     Vertex* vertex = new Vertex();
     vertex->pointIndex = queryPoint;
@@ -182,9 +195,23 @@ void Triangulation::addPoint(int queryPoint)
     {
         cout <<endl<<PointRepository::instance()->getPoint(queryPoint)<<" con indice "<<queryPoint<<" quedo fuera de todos los faces";
         cout.flush();
+        // The locator only tries a few nearby faces, so a miss is normal: check them all.
         face = this->getFaceWithPoint(queryPoint, inside);
         if (face == nullptr)
-            return;
+            return false;
+    }
+
+    // A repeated point is also "on the border", but splitting an edge at its own end creates
+    // triangles without area. Coordinates are compared because the index is always new. Checking
+    // this face is enough: a face that contains an existing point has it as a corner.
+    if (inside == 0)
+    {
+        HalfEdge* e = face->edge;
+        do {
+            if (PointRepository::instance()->computeLexicographicOrder(e->vertex->pointIndex, queryPoint) == 0)
+                return false;
+            e = e->next;
+        } while (e != face->edge);
     }
 
     int i = vertexList.size();
@@ -206,11 +233,13 @@ void Triangulation::addPoint(int queryPoint)
         cout.flush();
     }
 
+    // Only the vertices created by this insertion are new to the locator.
     int size = vertexList.size();
     for (; i < size; i++)
     {
         VertexLocator::instance()->add(vertexList[i]);
     }
+    return true;
 
 }
 
@@ -226,6 +255,8 @@ Face* Triangulation::getFaceWithPoint(int queryPoint, int &inside)
     return nullptr;
 }
 
+// A single pass, which is not enough to make an arbitrary mesh Delaunay. It is not needed after
+// addPoint, because every insertion already leaves the mesh legalized.
 void Triangulation::legalizeALL()
 {
     for(auto edge: edgesList)

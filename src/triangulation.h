@@ -26,7 +26,7 @@ public:
 
     void buildFromPointCloud(const vector<int>& pointCloud);
 
-    void addPoint(int queryPoint);
+    bool addPoint(int queryPoint);
     void initData();
 
     inline int getFacesCount() const { return faceList.size(); }

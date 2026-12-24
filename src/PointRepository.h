@@ -13,6 +13,12 @@
 
 using namespace std;
 
+/**
+ * Single owner of every point. The rest of the code refers to points by index, which is cheap to
+ * copy and lets many vertices share the same coordinates.
+ *
+ * Being a singleton, it allows only one active triangulation at a time.
+ */
 class PointRepository {
 private:
     static PointRepository* pointRepository;

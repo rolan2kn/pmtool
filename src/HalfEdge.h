@@ -13,6 +13,17 @@ struct Face;
 
 
 
+/**
+ * An edge is stored as two half-edges, one for each side. "vertex" is where the half-edge starts,
+ * "next" follows the same face counter-clockwise and "pair" is the opposite half-edge.
+ *
+ * Why half-edges instead of a list of triangles: the neighbors of an edge are found in constant
+ * time through "pair", which is what legalize() needs, without searching or an adjacency table.
+ * The price is that every split and flip must keep all the links consistent.
+ *
+ * "pair" is nullptr on the outer border. These structs never delete each other: Triangulation
+ * owns them, because the links form cycles.
+ */
 struct HalfEdge {
     Vertex* vertex;
     HalfEdge* next;
@@ -31,6 +42,8 @@ struct HalfEdge {
     friend std::ostream& operator<<(std::ostream& os, const HalfEdge& e);
 };
 
+// Stores an index and not coordinates, so all the copies of a vertex share the point kept in
+// PointRepository.
 struct Vertex
 {
     int pointIndex; // Represent the point index in PointRepository

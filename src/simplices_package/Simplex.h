@@ -4,6 +4,7 @@
 
 #ifndef PMTOOL_SIMPLICES_H
 #define PMTOOL_SIMPLICES_H
+#include <iostream>
 #include <vector>
 #include <map>
 using namespace std;
