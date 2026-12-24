@@ -50,3 +50,4 @@ add_test_program(polyhedron_tests polyhedron_closed_solids polyhedron_open_shape
 add_test_program(inside_tests inside_convex inside_not_convex inside_donut inside_several_surfaces inside_bent_face
         inside_random_tetrahedra inside_nothing)
 add_test_program(shape_tests shape_known shape_holes_and_pieces shape_crossings shape_bent_faces shape_random)
+add_test_program(hull_tests hull_known hull_same_place hull_no_volume hull_solids hull_big_coordinates hull_random_clouds)

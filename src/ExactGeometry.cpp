@@ -26,7 +26,7 @@ Vec subtract(const Vec& a, const Vec& b)
     return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
 
-static bool isZero(const Vec& a)
+bool isZero(const Vec& a)
 {
     return a.x == 0 && a.y == 0 && a.z == 0;
 }

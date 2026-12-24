@@ -54,6 +54,121 @@ vector<Piece> getPieces(const vector<Face*>& faces)
     return pieces;
 }
 
+// Triangle of a hull under construction, counter-clockwise seen from outside
+struct HullFace
+{
+    int a, b, c;
+    Vec corner, normal;
+
+    HullFace(int _a, int _b, int _c): a(_a), b(_b), c(_c), corner(toVec(_a))
+    {
+        normal = cross(subtract(toVec(b), corner), subtract(toVec(c), corner));
+    }
+
+    // Positive in front of the face (outside), 0 on its plane
+    Int getSide(const Vec& point) const
+    {
+        return dot(normal, subtract(point, corner));
+    }
+};
+
+// Four points that are not on one plane, as the faces of a tetrahedron. Empty if there are none.
+vector<HullFace> getFirstTetrahedron(const vector<int>& cloud)
+{
+    size_t i = 1, count = cloud.size();
+    if (count < 4)
+        return {};
+
+    int a = cloud[0];
+    Vec origin = toVec(a);
+    while (i < count && isZero(subtract(toVec(cloud[i]), origin)))
+        i++;
+    if (i == count)                 // all in the same place
+        return {};
+    int b = cloud[i];
+
+    while (i < count && isZero(HullFace(a, b, cloud[i]).normal))
+        i++;
+    if (i == count)                 // all on a line
+        return {};
+    int c = cloud[i];
+
+    HullFace base(a, b, c);
+    while (i < count && base.getSide(toVec(cloud[i])) == 0)
+        i++;
+    if (i == count)                 // all on a plane
+        return {};
+    int d = cloud[i];
+
+    if (base.getSide(toVec(d)) > 0)     // the base must look away from the fourth point
+        swap(b, c);
+    return {HullFace(a, b, c), HullFace(a, d, b), HullFace(b, d, c), HullFace(c, d, a)};
+}
+
+vector<HullFace> getHullFaces(const vector<int>& cloud)
+{
+    vector<HullFace> hull = getFirstTetrahedron(cloud);
+    if (hull.empty())
+        return hull;
+
+    for (int index: cloud)
+    {
+        // A face whose plane goes through the point stays. Removing it could leave a border in line
+        // with the point, and that would create a triangle without area.
+        Vec point = toVec(index);
+        set<pair<int, int>> removedEdges;
+        for (size_t i = 0; i < hull.size();)
+        {
+            const HullFace& face = hull[i];
+            if (face.getSide(point) <= 0)
+            {
+                i++;
+                continue;
+            }
+            removedEdges.insert({make_pair(face.a, face.b), make_pair(face.b, face.c), make_pair(face.c, face.a)});
+            hull[i] = hull.back();      // the order of the faces does not matter
+            hull.pop_back();
+        }
+
+        // An edge between two removed faces is there in both directions. The others are the border.
+        for (const pair<int, int>& edge: removedEdges)
+        {
+            if (removedEdges.count(make_pair(edge.second, edge.first)) == 0)
+                hull.push_back(HullFace(edge.first, edge.second, index));
+        }
+    }
+    return hull;
+}
+
+/**
+ * The points where at least three planes of the hull meet. With two planes the point is in the
+ * middle of an edge, and with one it is in the middle of a face.
+ */
+vector<int> getHullCorners(const vector<HullFace>& hull)
+{
+    map<int, vector<const HullFace*>> planes;       // one face for each different plane at the point
+    for (const HullFace& face: hull)
+    {
+        for (int index: {face.a, face.b, face.c})
+        {
+            bool repeated = false;
+            for (const HullFace* other: planes[index])
+                repeated = repeated || (other->getSide(toVec(face.a)) == 0 && other->getSide(toVec(face.b)) == 0 &&
+                                        other->getSide(toVec(face.c)) == 0);
+            if (!repeated)
+                planes[index].push_back(&face);
+        }
+    }
+
+    vector<int> corners;
+    for (auto& item: planes)
+    {
+        if (item.second.size() >= 3)
+            corners.push_back(item.first);
+    }
+    return corners;
+}
+
 }
 
 Polyhedron::Polyhedron():faces(), vertexes(), edges()
@@ -545,9 +660,51 @@ std::vector<Polyhedron*> Polyhedron::triangulate()
     return std::vector<Polyhedron*>();
 }
 
-vector<Face*>* Polyhedron::getConvexHull()
+Polyhedron* Polyhedron::getConvexHull()
 {
-    return this->giftWrapping();
+    return this->incremental();
+}
+
+/**
+ * Starts with a tetrahedron and adds the other points one at a time. A point outside the current
+ * hull sees some of its faces from the front. Those are removed, and the hole they leave is closed
+ * with triangles from its border to the point. A point that sees no face is inside and changes
+ * nothing.
+ *
+ * Each point is compared with every face, so the time grows with points * faces of the hull.
+ */
+Polyhedron* Polyhedron::incremental()
+{
+    vector<int> cloud;
+    for (Vertex* vertex: vertexes)
+    {
+        if (PointRepository::instance()->getPoint(vertex->pointIndex) != nullptr)
+            cloud.push_back(vertex->pointIndex);
+    }
+
+    vector<HullFace> hull = getHullFaces(cloud);
+    vector<int> corners = getHullCorners(hull);
+
+    // A point that was a corner when it was added may end in the middle of a face or of an edge.
+    // It does no harm, but then the result would depend on the order of the points. Starting again
+    // with only the real corners leaves none of them.
+    set<int> used;
+    for (const HullFace& face: hull)
+        used.insert({face.a, face.b, face.c});
+    if (corners.size() < used.size())
+        hull = getHullFaces(corners);
+
+    vector<vector<int>> triangles;
+    for (const HullFace& face: hull)
+        triangles.push_back({face.a, face.b, face.c});
+
+    Polyhedron* result = new Polyhedron();
+    if (!result->buildFromFaces(triangles))     // no faces: all the points are on one plane
+    {
+        delete result;
+        return nullptr;
+    }
+    return result;
 }
 
 vector<Face*>* Polyhedron::giftWrapping()

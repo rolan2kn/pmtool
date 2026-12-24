@@ -20,6 +20,7 @@ struct Vec
 Vec cross(const Vec& a, const Vec& b);
 Int dot(const Vec& a, const Vec& b);
 Vec subtract(const Vec& a, const Vec& b);
+bool isZero(const Vec& a);
 
 // Both receive corners relative to the query point, so the query point is always the origin
 bool faceHasOrigin(const std::vector<Vec>& face);
