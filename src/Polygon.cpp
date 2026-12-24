@@ -81,11 +81,11 @@ Polygon::Polygon(HalfEdge* hedge): head_edge()
 
 void Polygon::buildAsTriangle(int a, int b, int c)
 {
-    Face* face = new Face();        // se crea la cara nueva
-    head_edge = new HalfEdge();     // se crea el half edge
-    head_edge->face = face;             // se modifica la cara del edge
-    head_edge->face->edge = head_edge;      // se modifica el edge de la cara
-    head_edge->pair = nullptr;                  //se inicializa el pair  a nullptr
+    Face* face = new Face();
+    head_edge = new HalfEdge();
+    head_edge->face = face;
+    head_edge->face->edge = head_edge;
+    head_edge->pair = nullptr;
 
     Vertex *va = new Vertex();
     Vertex *vb = new Vertex();
@@ -123,26 +123,26 @@ Polygon::~Polygon()
  * **/
 void Polygon::buildFromPoints(const std::vector<int>& pointcloud)
 {
-    Face* face = new Face();        // se crea la cara nueva
-    head_edge = face->buildFromPoints(pointcloud);  // se invoca el metodo que reconstruye el face a partir de los ptos.
+    Face* face = new Face();
+    head_edge = face->buildFromPoints(pointcloud);
 }
 
 void Polygon::builfFromHalfEdge(HalfEdge* half_edge, HalfEdge* end)
 {
-    Face* face = new Face();        // se crea la cara nueva
-    head_edge = new HalfEdge();     // se crea el half edge
-    head_edge->face = face;             // se modifica la cara del edge
-    head_edge->face->edge = head_edge;      // se modifica el edge de la cara
-    head_edge->pair = nullptr;                  //se inicializa el pair  a nullptr
+    Face* face = new Face();
+    head_edge = new HalfEdge();
+    head_edge->face = face;
+    head_edge->face->edge = head_edge;
+    head_edge->pair = nullptr;
 
-    HalfEdge * cursor = head_edge;          // se crea un cursor para iterar por el halfedge
-    HalfEdge * arg_cursor = half_edge;          // se crea un cursor para iterar por el halfedge del argumento
+    HalfEdge * cursor = head_edge;
+    HalfEdge * arg_cursor = half_edge;
 
     do {
-        Vertex *vertex = new Vertex();          // se crea el vertice
-        vertex->pointIndex = arg_cursor->vertex->pointIndex;     // se cambia el punto
-        cursor->vertex = vertex;                // se modifica el vertice del halfedge actual
-        vertex->edge = cursor;                      // se activa el half edge del vertice
+        Vertex *vertex = new Vertex();
+        vertex->pointIndex = arg_cursor->vertex->pointIndex;
+        cursor->vertex = vertex;
+        vertex->edge = cursor;
         arg_cursor = arg_cursor->next;
         if (arg_cursor != end)
         {
@@ -203,73 +203,32 @@ std::vector<Polygon*> Polygon::delaunayTriangulation(const vector<int>& pointClo
 bool Polygon::intersect(const Polygon& newPoly)
 {
     /**
+     * Intersection of two convex polygons by chasing edges (O'Rourke et al.).
      *
-Idea basica:
-
-	Supongamos que los bordes  de los poligonos P y Q
-estan orientados ccw y que A y B son arcos
-con direccion  de P y Q, respectivamente.
-
-    El algoritmo tiene a A y B "cazandose" uno a otro
-respectivamente, ajustando sus velocidades de tal forma
-de encontrarse cada vez que @P yb1 @Q se intersectan.
-
-A y B se representan como vectores y lo clave aqui son las
-reglas para avanzar A y B.
-
-La estructura basicPina del algoritmo es la siguiente:
-
-if (inFlag == Unknown)
-    {
-        cout<<endl<<"los poligonos P y Q no intersectan";
-        cout<<endl<<"Puede ser que no se intersecten o que uno contiene al otro";
-    }
-Escoger A y B arbitrario.
-repeat
-	if( A intersecta a B ){
-            Chequear por termino
-            Actualizar inside flag
-        }
-	Avanzar ya sea A o B dependiendo de condiciones geométricas
-until  Se acaba P o se acaba Q
-
-Manejar P inter Q = 0           P sub Q           Q sub P
-b1
-
-Sea a el indice de Pinla cabeza de A y b el indice de la cabeza
-de B.  Si B apunta hacia A (ver figura), deseamos avanzar B para
-asi acercarnos a una posible interseccion. Esta idea es la  reglaif (inFlag == Unknown)
-    {
-        cout<<endl<<"los poligonos P y Q no intersectan";
-        cout<<endl<<"Puede ser que no se intersecten o que uno contiene al otro";
-    }
-fundamental.
-
-
-Sea H(A) el semiplano cerrado a la izquierda de A.
-
-
-Si AxB > 0 y b no pertenece a H(A)
-Si AxB < 0 y b pertenece a H(A)
-
-        ====>  avanza B
-
+     * P and Q must be counter-clockwise. A is an edge of P and B an edge of Q. They "chase" each
+     * other around both borders, so all the crossings are found in O(n + m) steps instead of
+     * comparing every pair of edges.
+     *
+     * Which one advances: let a and b be the heads of A and B, and H(A) the closed half-plane to
+     * the left of A. When B points towards A, advancing B brings it closer to a crossing:
+     *
+     *      AxB > 0 and b is not in H(A)    or    AxB < 0 and b is in H(A)    =>  advance B
+     *
+     * If no crossing is found, the polygons are either separate or one contains the other.
      * */
 
     HalfEdge* P = head_edge;
     HalfEdge* Q = newPoly.head_edge;
 
-    int a, b;                  /** indices en P y Q */
+    int a, b;                  /** indices on P and Q */
     int a1, b1;                 /**a-1, b-1 respectivamente*/
     Vector3D *A, *B;            // aristas orientadas en P y Q
     int cross;                  // AxB
     bool bHA, aHB;              // b in H(A), a in H(B)
 
-    /**Inicializacion de variables*/
 
     do
         {
-            /**Calculo de variables claves*/
             a1 = P->vertex->pointIndex;
             b1 = Q->vertex->pointIndex;
             a = P->next->vertex->pointIndex;
@@ -278,7 +237,7 @@ Si AxB < 0 y b pertenece a H(A)
             A = P->getOrientedVector3D();
             B = Q->getOrientedVector3D();
 
-            cross = A->detFromCross(*B); // en 2D AxB = C y C tiene la forma (0,0, Cz), por tanto AxB == Cz
+            cross = A->detFromCross(*B); // in 2D, AxB = (0, 0, Cz), so its only component is enough
             bHA = PointRepository::instance()->areaSign(a1, a, b) >= 0; // leftOn
             aHB = PointRepository::instance()->areaSign(b1, b, a) >= 0; // leftOn
 
@@ -531,22 +490,22 @@ vector<Polygon*>* Polygon::generateTriangulation(vector<int>* P)
         return polygons;
     }
     int i;
-    for (i = 0; i < n; i++) {       //busco una oreja i+1
+    for (i = 0; i < n; i++) {       // find an ear at i+1
         if (isDiagonal(i, (i + 2) % n, *P))
             break;
     }
 
-    Polygon* p = new Polygon();     // creo un triangulo
+    Polygon* p = new Polygon();
     vector<int>* triangle = new vector<int>();
     triangle->push_back((*P)[i]);
     triangle->push_back((*P)[(i+1)%n]);
     triangle->push_back((*P)[(i+2)%n]);
     p->buildFromPoints(*triangle);
-    polygons->push_back(p);              //lo agrego a la lista
+    polygons->push_back(p);
 
-    P->erase(P->begin() + (i+1)%n);       // borro la oreja i+1
-    vector<Polygon*>* tale = generateTriangulation(P);       //y genero la triangulacion con el resto del poligono
-    polygons->insert(polygons->end(), tale->begin(), tale->end()); //adiciono el resto de los triangulos a la lista
+    P->erase(P->begin() + (i+1)%n);       // remove the ear, what is left is a smaller polygon
+    vector<Polygon*>* tale = generateTriangulation(P);       // and triangulate it the same way
+    polygons->insert(polygons->end(), tale->begin(), tale->end());
     return polygons;
 }
 /**
@@ -554,7 +513,7 @@ vector<Polygon*>* Polygon::generateTriangulation(vector<int>* P)
  * **/
 std::vector<Polygon*> Polygon::splitInConvexes()
 {
-// iterar por todos los vertices y si forma un angulo concavo marcarlo para dividir, si queda por dividir unirlo al primero
+// Visits every vertex and marks the concave ones as split points. A split point left without a partner is joined to the first.
     HalfEdge* cursor = head_edge;
     HalfEdge* first = head_edge;
     std::vector<Polygon*> convexes;
@@ -620,19 +579,19 @@ std::vector<Polygon*> Polygon::splitInConvexes()
         HalfEdge *prev_split_point = split_points.top();
         split_points.pop();
 
-        HalfEdge* ncursor = prev_split_point->next; // Se obtiene el half edge a picar
-        vector<int>* indexes = new vector<int>();   // se crea una lista de indices
-        while(ncursor != head_edge)              // Se obtienen todos los vertices involucrados
+        HalfEdge* ncursor = prev_split_point->next; // where the cut starts
+        vector<int>* indexes = new vector<int>();
+        while(ncursor != head_edge)              // collect every vertex of the new piece
         {
             indexes->push_back(ncursor->vertex->pointIndex);
             ncursor = ncursor->next;
         }
         Polygon* poly = new Polygon();
-        poly->buildFromPoints(*indexes);    // se permite que el nuevo poligono arme el half edge.
+        poly->buildFromPoints(*indexes);
         delete indexes;
-        convexes.push_back(poly);           // y se añade a la lista de convexos
+        convexes.push_back(poly);
 
-        prev_split_point->next = head_edge;  //se corta el poligono
+        prev_split_point->next = head_edge;  // close the remaining polygon
     }
 
     return std::vector<Polygon*>();
@@ -709,6 +668,14 @@ bool Polygon::isDiagonalInteriorExterior(int i,int j, const vector<int>& P)
 /**
  * This method find the convex hull from a point cloud and returns a polygon with any vertex on convex hull.
  * **/
+/*
+ * Convex hulls. All the algorithms return only the corners, in counter-clockwise order, because
+ * isConvex() and Face::inside() depend on that order. They return nullptr when there is no polygon:
+ * fewer than three points, or all of them on one line.
+ *
+ * Graham scan is the default because it is O(n log n) in every case. Gift wrapping is O(n * h) and
+ * is better when the hull has few corners (h). QuickHull is fast on average, O(n^2) at worst.
+ */
 Polygon* Polygon::getConvexHull()
 {
     vector<int>* pointList = head_edge->face->getVertexesIndices();
@@ -748,7 +715,7 @@ Polygon* Polygon::giftWrapping(std::vector<int> pointcloud)
     std::vector<int> hull;
 
     int idx = PointRepository::instance()->getLowerMostXCoord(pointcloud);
-    int pointOnHull = pointcloud[idx];
+    int pointOnHull = idx;
 
     int i = 0, endpoint = 0;
     Polygon* polygon = new Polygon();
@@ -765,17 +732,30 @@ Polygon* Polygon::giftWrapping(std::vector<int> pointcloud)
 
         for (int j = 0; j < cloudSize; j++)
         {
-            if (endpoint == pointOnHull || PointRepository::instance()->areaSign(inhull[i], endpoint, pointcloud[j]) > 0)
+            int candidate = pointcloud[j];
+            int side = PointRepository::instance()->areaSign(pointOnHull, endpoint, candidate);
+            // among collinear candidates keep the farthest, so only real corners enter the hull
+            bool farther = side == 0 &&
+                           PointRepository::instance()->squareMagnitude(pointOnHull, candidate) >
+                           PointRepository::instance()->squareMagnitude(pointOnHull, endpoint);
+            if (endpoint == pointOnHull || side > 0 || farther)
             {
-                endpoint = pointcloud[j];
+                endpoint = candidate;
             }
         }
 
         ++i;
         pointOnHull = endpoint;
 
-    } while (i < cloudSize && endpoint != inhull[0]);  // While we don't come to first point
+    } while (i < cloudSize && PointRepository::instance()->computeLexicographicOrder(endpoint, inhull[0]) != 0);  // While we don't come to first point
 
+    if (inhull.size() < 3)      // all points are collinear
+    {
+        delete polygon;
+        return nullptr;
+    }
+
+    std::reverse(inhull.begin(), inhull.end());     // counter-clockwise
     polygon->buildFromPoints(inhull);
 
     return polygon;
@@ -809,22 +789,25 @@ Polygon* Polygon::grahamScan(std::vector<int> pointcloud)
     if (lowestYcoord < 0 || pointcloud.size() < 3)
         return nullptr;
 
-    int temp = pointcloud[lowestYcoord];                                         // we swap the 0 point with the lowest Y
-    pointcloud[lowestYcoord] = pointcloud[0];
-    pointcloud[0] = temp;
+    // the pivot goes first; copies of it are dropped because they have no polar angle
+    int pivot = lowestYcoord;
+    pointcloud.erase(std::remove_if(pointcloud.begin(), pointcloud.end(), [pivot](int p) {
+        return PointRepository::instance()->computeLexicographicOrder(p, pivot) == 0;
+    }), pointcloud.end());
+    pointcloud.insert(pointcloud.begin(), pivot);
+    if (pointcloud.size() < 3)
+        return nullptr;
 
+    // From here on the hull is found by always turning left around the pivot.
     std::vector<int> points = PointRepository::instance()->getSortedPolarAngles(pointcloud); // we sort all points using its angle
     int count = points.size();// If modified array of points has less than 3 points,
 
-    // Create an empty stack and push first three points
-    // to it.
+    // Create an empty stack and push the pivot to it.
     std::stack<int> S;
     S.push(points[0]);
-    S.push(points[1]);
-    S.push(points[2]);
 
-    // Process remaining n-3 pointscout<<endl<<" GrahamScan: "<<endl<<polygon;
-    for (int i = 3; i < count; i++)
+    // Process remaining n-1 pointscout<<endl<<" GrahamScan: "<<endl<<polygon;
+    for (int i = 1; i < count; i++)
     {
         // Keep removing top while the angle formed by
         // points next-to-top, top, and points[i] makes
@@ -848,6 +831,12 @@ Polygon* Polygon::grahamScan(std::vector<int> pointcloud)
 
         S.pop();
     }
+    if (hull.size() < 3)        // all points are collinear
+    {
+        delete polygon;
+        return nullptr;
+    }
+    std::reverse(hull.begin(), hull.end());         // counter-clockwise
     polygon->buildFromPoints(hull);
 
     return polygon;
@@ -864,49 +853,56 @@ int nextToTop(std::stack<int> S) // return the next to top element from S
 
 Polygon* Polygon::quickHull(std::vector<int> pointcloud)
 {
+    if (pointcloud.size() < 3)
+        return nullptr;
     int a = PointRepository::instance()->getLowerMostXCoord(pointcloud);
     int b = PointRepository::instance()->getUpperMostXCoord(pointcloud);
-
-    vector<int> hull = auxQuickHull(pointcloud, a, b);
+    vector<int> upper = auxQuickHull(pointcloud, a, b);
+    vector<int> lower = auxQuickHull(pointcloud, b, a);
+    vector<int> hull;
+    hull.push_back(a);
+    hull.insert(hull.end(), upper.begin(), upper.end());
+    hull.push_back(b);
+    hull.insert(hull.end(), lower.begin(), lower.end());
+    if (hull.size() < 3)
+        return nullptr;
+    std::reverse(hull.begin(), hull.end());
     Polygon* p = new Polygon();
     p->buildFromPoints(hull);
-
     return p;
 }
 
+/**
+ * Returns the hull corners strictly to the left of a->b, in order from a to b, without a and b.
+ *
+ * Only the left side is searched because the rest is already known to be inside the hull. The
+ * recursion ends when that side is empty, and each call removes at least the point c.
+ */
 vector<int> Polygon::auxQuickHull(std::vector<int> S, int a, int b)
 {
-    int c = PointRepository::instance()->getMaximumAreaCoord(S, a, b);
-    int size = S.size();
-    vector<int> A, B;
-    for(int i =0; i < size; i++)
+    PointRepository* repo = PointRepository::instance();
+    vector<int> left;
+    int c = -1;
+    float best = 0;
+    for (int p : S)
     {
-        if(PointRepository::instance()->areaSign(a, c, S[i]) > 0)
-            A.push_back(S[i]);
-        if(PointRepository::instance()->areaSign(c, b, S[i]) > 0)
-            B.push_back(S[i]);
+        if (repo->areaSign(a, b, p) <= 0)
+            continue;
+        left.push_back(p);
+        float area = repo->area2(a, b, p);
+        // When several points are equally far they lie on a line parallel to a->b, and only the
+        // ends of that line can be corners. The lexicographic minimum is always one of the ends.
+        if (c == -1 || area > best || (area == best && repo->computeLexicographicOrder(p, c) < 0))
+        {
+            best = area;
+            c = p;
+        }
     }
-
-    vector<int> H1,H2, H3, H4;
-
-    int c1 = PointRepository::instance()->getMaximumAreaCoord(S, b, a);
-    vector<int> A1, B1;
-    for(int i =0; i < size; i++)
-    {
-        if(PointRepository::instance()->areaSign(c1, a, S[i]) > 0)
-            A1.push_back(S[i]);
-        if(PointRepository::instance()->areaSign(b, c1, S[i]) > 0)
-            B1.push_back(S[i]);
-    }
-
-    H1 = auxQuickHull(A, a, c);
-    H2 = auxQuickHull(B, c, b);
-    H3 = auxQuickHull(A1, c1, a);
-    H4 = auxQuickHull(B1, b, c1);
-
-    H3.insert(H3.end(), H4.begin(), H4.end());
-    H3.insert(H3.end(), H2.begin(), H2.end());
-    H3.insert(H3.end(), H1.begin(), H1.end());
-
-    return H3;
+    if (left.empty())
+        return vector<int>();
+    vector<int> hull = auxQuickHull(left, a, c);
+    vector<int> rest = auxQuickHull(left, c, b);
+    hull.push_back(c);
+    hull.insert(hull.end(), rest.begin(), rest.end());
+    return hull;
 }

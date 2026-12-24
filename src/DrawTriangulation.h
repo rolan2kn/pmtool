@@ -21,7 +21,7 @@ using namespace std;
 
 class DrawTriangulation {
 public:
-    enum MODE {RANDOM, MANUAL, GRID};
+    enum MODE {RANDOM, MANUAL};
 private:
     Triangulation* triangulation;
     int width;
@@ -32,6 +32,7 @@ private:
     float wZ;
     DrawTriangulation::MODE mode;
     PointDataGenerator pdg;
+    void getNearPlaneHalfSize(float& halfWidth, float& halfHeight) const;
 public:
 
     DrawTriangulation(int maxval, int wX, int wY, int wZ = 5000);
@@ -43,6 +44,7 @@ public:
     inline  int getWidth(){return width;}
     inline int getHeight(){return height;}
     inline int getMaxValue(){ return pdg.getMaximum()*10;}
+    inline const Triangulation& getTriangulation() const {return *triangulation;}
     inline bool isManualMode() const {return (this->mode == MANUAL);}
     void addRandomPointToTriangulation();
     void addPointGridToTriangulation();
@@ -51,6 +53,8 @@ public:
     void drawPoints();
     void addPointToTriangulation(int x, int y);
     void addPointCloudToTriangulation();
+    void setWindowSize(int w, int h);
+    bool windowToMesh(int px, int py, int& x, int& y) const;
     void render ();
     void keyboard (unsigned char key, int x, int y);
     void arrowKeys (int key, int x, int y);

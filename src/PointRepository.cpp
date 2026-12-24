@@ -91,6 +91,8 @@ float PointRepository::area2(int pointA, int pointB, int pointC)
     return (A.x*B.y - A.y*B.x);
 }
 
+// 1 when C is to the left of A->B, -1 when it is to the right and 0 when the points are aligned.
+// Coordinates are integers and at most 10 * MAX_VALUE, so the area is exact even as a float.
 int PointRepository::areaSign(int pointA, int pointB, int pointC)
 {
     float area = this->area2(pointA, pointB, pointC);
@@ -138,6 +140,15 @@ bool PointRepository::onSegment(int _p, int _q, int _r)
     return false;
 }
 
+/**
+ * True only when D is strictly inside the circle through A, B, C (in counter-clockwise order).
+ *
+ * Four points on the same circle count as "not inside": both diagonals are valid Delaunay edges,
+ * and flipping them would be wasted work. This is very common in grids.
+ *
+ * The determinant is a float and can exceed its 24 bits of precision. That is enough for the
+ * current MAX_VALUE, but larger coordinates would need exact arithmetic.
+ */
 bool PointRepository::inCircumcircle(int pointA, int pointB, int pointC, int pointD)
 {
     /**
@@ -154,6 +165,7 @@ bool PointRepository::inCircumcircle(int pointA, int pointB, int pointC, int poi
     if (pA == nullptr || pB == nullptr || pC == nullptr || pD == nullptr)
         return false;
 
+    // Moving D to the origin reduces the 4x4 determinant to 3x3 and keeps the numbers smaller.
     POINT& ad = (*pA) - (*pD);
     POINT& bd = (*pB) - (*pD);
     POINT& cd = (*pC) - (*pD);
@@ -162,7 +174,7 @@ bool PointRepository::inCircumcircle(int pointA, int pointB, int pointC, int poi
                              cd.x, cd.y, cd.x*cd.x+cd.y*cd.y);
 
     if (almost_equal(_det, 0.000f))
-        return true;
+        return false;
 
     return (_det > 0);
 }
@@ -286,9 +298,9 @@ int PointRepository::getLowerMostXCoord(const std::vector<int> &pointCloud)
             if (currentPoint != nullptr)
             {
                 if (tempPoint->y > currentPoint->y)
-                    idxleftPoint = idx;
+                    idxleftPoint = i;
                 if (tempPoint->z > currentPoint->z)
-                    idxleftPoint = idx;
+                    idxleftPoint = i;
             }
         }
     }

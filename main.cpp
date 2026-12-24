@@ -7,7 +7,6 @@
 
 GLfloat xRotated, yRotated, zRotated;
 GLdouble radius=1;
-GLfloat ratio ;
 int ancho, alto;
 
 
@@ -28,22 +27,10 @@ void reshape(int x, int y)
     ancho = x;
     alto = y;
 
-    // No debemos dividir por cero al calcular el ratio
-    if(alto == 0) alto = 1;
-
-// Establezco mi view port
     glViewport(0, 0, ancho, alto);
 
-// Inicializo la matriz de proyeccion
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-
-// Calculo el ratio
-    ratio = (float)ancho / (float)alto;
-    if (ancho <= alto)
-        glOrtho (-100, 100.0, -100 / ratio, 100.0 / ratio, 1.0, -1.0);
-    else
-        glOrtho (-100.0 * ratio, 100.0 * ratio, -100.0, 100.0, 1.0, -1.0);
+    // render() sets the projection, because it also depends on the camera
+    drawTriangulation->setWindowSize(ancho, alto);
 }
 
 void keyboard (unsigned char key, int x, int y)
@@ -62,29 +49,12 @@ void arrowKeys (int key, int x, int y)
 
 void mouseControllerFunc(int button, int state, int x, int y)
 {
-    /**
-     * donde los parámetros que la función nos da (automáticamente y sin tener que hacer nada) son los siguientes:
-
-    button, un entero que puede tomar los valores GLUT_LEFT_BUTTON, GLUT_MIDDLE_BUTTON o GLUT_RIGHT_BUTTON
-     según el usuario haya pulsado el botón izquierdo, el del medio o el derecho, respectivamente.
-     Estas constantes estan predefinidas y podemos usarlas sin problema en nuestro código pues
-     GLUT las interpretará correctamente.
-
-    state, puede tomar los valores GLUT_UP o GLUT_DOWN, según si se ha pulsado/soltado el correspondiente botón.
-
-    X e Y, son las coordenadas referidas a la ventana de visualización, no al mundo virtual, en las que se pulsó/soltó el susodicho botón.
-
-     * */
+    // x and y are window pixels, so they must be converted to mesh coordinates.
+    // Clicks only add points in manual mode, to avoid adding them by accident.
      if (!drawTriangulation->isManualMode())
          return;
 
 
-     int max = drawTriangulation->getMaxValue();
-     int min = -drawTriangulation->getMaxValue();
-
-
-     int h = alto;
-     int w = ancho;
      if(state == GLUT_UP)
      {
          switch (button)
@@ -93,28 +63,12 @@ void mouseControllerFunc(int button, int state, int x, int y)
                  try {
 //                     cout<<endl<<"SOLTE BOTON IZQUIERDO en x="<<x<<", y="<<y<<")";
 
-                     float ancho_total_seccion_espacio;
-                     float alto_total_seccion_espacio;
-                     float relacionX, relacionY;
-
-                     if (ratio<1)
-                     {
-                         ancho_total_seccion_espacio = max - min; // Coord X
-                         alto_total_seccion_espacio = max/ratio - (min/ratio); // Coord Y
-                     }else{
-                         ancho_total_seccion_espacio = max*ratio - (min*ratio);// Coord X
-                         alto_total_seccion_espacio = max - (min); // Coord Y
-                     }
-
-                     relacionX = ancho_total_seccion_espacio/w;
-                     relacionY = alto_total_seccion_espacio/h;
-
-                     float espX, espY;
-                     espX = (x-w/2) * relacionX;
-                     espY = (y-h/2) * relacionY;
+                     int espX, espY;
+                     if (!drawTriangulation->windowToMesh(x, y, espX, espY))
+                         break;
 
                      char cadena [350];
-                     sprintf (cadena, "Pantalla: %d, %d --- Espacio: %f, %f",x,y,espX,espY);
+                     sprintf (cadena, "Pantalla: %d, %d --- Espacio: %d, %d",x,y,espX,espY);
                      glutSetWindowTitle(cadena);
 //                     cout<<endl<<"Pantalla: "<<x<<","<<y<<" --- Espacio: "<<espX<<","<<espY;
                      drawTriangulation->addPointToTriangulation(espX, espY);
@@ -141,12 +95,9 @@ void mouseControllerFunc(int button, int state, int x, int y)
 
 }
 
-/* Funciones de Control del menú seleccionado */
-/* Se ejecutan cuando el usuario utilize los menús */
+/* Runs the option chosen in the right-click menu */
 
 void menu_nivel_1(int identificador){
-
-    /* Según la opción de 1er nivel activada, ejecutaré una rutina u otra */
 
     switch( identificador){
         case 0:                 // add random point
@@ -155,12 +106,10 @@ void menu_nivel_1(int identificador){
             break;
         case 1:                 // add point cloud
             drawTriangulation->addPointCloudToTriangulation();
-            drawTriangulation->setMode(DrawTriangulation::GRID);
             glutPostRedisplay();
             break;
         case 2:                 // add grid
             drawTriangulation->addPointGridToTriangulation();
-            drawTriangulation->setMode(DrawTriangulation::GRID);
             glutPostRedisplay();
             break;
         case 3:                 // set manual mode to use mouse
@@ -181,7 +130,6 @@ void mouseMotionControllerFunc(GLsizei x, GLsizei y)
 //    glutPostRedisplay();
 }
 
-// Ejecución principal
 int main(int argc, char **argv) {
     drawTriangulation = new DrawTriangulation(MAX_VALUE, 5000, 5000);
 
@@ -190,7 +138,6 @@ int main(int argc, char **argv) {
     glutInitWindowPosition (100, 100);
     glutCreateWindow("Delaunay Triangulation");
 
-    /* Creación del menú */
     int submenu = glutCreateMenu(menu_nivel_1);
 
     glutAddMenuEntry("Adicionar Punto Aleatorio", 0);

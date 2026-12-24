@@ -164,6 +164,23 @@ void HalfEdge::update(Vertex* vertex, HalfEdge* _next, HalfEdge* _pair, Face* fa
     this->face = face;
 }
 
+/**
+ * Restores the Delaunay property around this edge after a point was inserted.
+ *
+ *         C  (new point)                 C
+ *        / \                            /|\
+ *       /   \                          / | \
+ *      A-----B        flip AB->CD     A  |  B
+ *       \   /        ------------>     \ | /
+ *        \ /                            \|/
+ *         D                              D
+ *
+ * Names before the flip: this = A->B, next = B->C, nextnext = C->A,
+ *                        pair = B->A, pnext = A->D, pnextnext = D->B.
+ *
+ * The flip reuses the six half-edges and both faces instead of allocating new ones, so the
+ * pointers held by the triangulation lists and by the neighboring faces stay valid.
+ */
 void HalfEdge::legalize()
 {
     if (this->pair == nullptr || this->face == nullptr)
@@ -187,6 +204,8 @@ void HalfEdge::legalize()
     if (pnextnext == nullptr || f1 == nullptr)
         return;
 
+    // In exact arithmetic both tests agree. Checking both sides guards against rounding, because
+    // the determinant is computed with floats.
     if (!face->inCircumcircle(pnextnext->vertex->pointIndex) && !f1->inCircumcircle(nextnext->vertex->pointIndex))
         return;
 //    int currentSize = this->getEdgeSize();
@@ -204,14 +223,17 @@ void HalfEdge::legalize()
     f1->edge = pnextnext;
     face->edge = nextnext;
 
-    cout << endl << "init legalize netx ";
+    // Only A->D and D->B are checked next: the flip gave them C as a new opposite vertex, so they
+    // may have become illegal. B->C and C->A touch the new point and are already Delaunay.
+    // Every flip adds one edge to the new point, so the recursion always ends.
+    cout << endl << "init legalize pnext ";
     cout.flush();
-    next->legalize();
-    cout << endl << "end legalize netx ";
-    cout << endl << "init legalize netnextx ";
+    pnext->legalize();
+    cout << endl << "end legalize pnext ";
+    cout << endl << "init legalize pnextnext ";
     cout.flush();
-    nextnext->legalize();
-    cout << endl << "end legalize netnextx ";
+    pnextnext->legalize();
+    cout << endl << "end legalize pnextnext ";
     cout.flush();
 
 }
@@ -236,6 +258,8 @@ bool Vertex::operator ==(const Vertex& e)
     return (pointIndex == e.pointIndex);
 }
 
+// NOTE: only valid for interior vertices. On the border an edge has no pair, so the walk cannot
+// go around the vertex and would not end. The same applies to getLink().
 vector<Face*>* Vertex::getAdjacentFaces()
 {
     vector<Face*>* adjacentFaces = new vector<Face*>();
@@ -351,6 +375,13 @@ bool Face::inCircumcircle(int queryPoint)
     return false;
 }
 
+/**
+ * Returns 1 when the point is strictly inside, 0 when it is on the border and -1 when it is outside.
+ *
+ * The border is reported separately because it needs a different split: a point on an edge belongs
+ * to two faces, and splitting only one of them would create a triangle without area.
+ * The face must be counter-clockwise: the point is inside when it is to the left of every edge.
+ */
 int Face::inside(int pointIndex) const
 {
     HalfEdge* tfirst = this->edge;
@@ -383,6 +414,23 @@ int Face::inside(int pointIndex) const
     return (hold == 0) ? 0 : 1;
 }
 
+/**
+ * Inserts a point P that lies on the edge R-T.
+ *
+ *         Q                      Q
+ *        / \                    /|\          f0 = R P Q    (reuses the upper face)
+ *       /   \                  / | \         f3 = P T Q
+ *      R--P--T     ----->     R--P--T        f1 = R S P    (reuses the lower face)
+ *       \   /                  \ | /         f2 = S T P
+ *        \ /                    \|/
+ *         S                      S
+ *
+ * R-T becomes two edges, and each one needs its own pair of half-edges:
+ *      R-P: er1 (R->P, f0) and et2 (P->R, f1)
+ *      P-T: er2 (P->T, f3) and et1 (T->P, f2)
+ *
+ * When R-T is on the border there is no lower face, so only the upper one is split in two.
+ */
 void Face::splitAdjacentFaces(int pointIndex, vector<Face*>& faces, vector<HalfEdge*>& edges, vector<Vertex*>& vertexes)
 {
     auto er1 = this->getEdgeHoldingPoint(pointIndex); // he = holding edge
@@ -390,6 +438,8 @@ void Face::splitAdjacentFaces(int pointIndex, vector<Face*>& faces, vector<HalfE
     if (er1 == nullptr)
         return;
 
+    // One Vertex is created per face corner, not per point. Each copy remembers a different
+    // outgoing edge, which gives VertexLocator several faces to try around the same point.
     Vertex* vpq = new Vertex();  vpq->pointIndex = pointIndex;
     Vertex* vpt = vpq->clone();
 
@@ -424,14 +474,14 @@ void Face::splitAdjacentFaces(int pointIndex, vector<Face*>& faces, vector<HalfE
         auto q = eq->vertex->clone();
         auto s = es->vertex->clone();
 
-        er1->update(er1->vertex, epq, er2, f0); // face0
+        er1->update(er1->vertex, epq, et2, f0); // face0
         epq->update(vpq, eq, eq1, f0); // face0
         eq->update(eq->vertex, er1, eq->pair, f0); // face0
         f0->edge = eq;
 
         er->update(er->vertex, es1, er->pair, f1); // face1
-        es1->update(s, er2, eps, f1);
-        er2->update(vpr, er, er1, f1);
+        es1->update(s, et2, eps, f1);
+        et2->update(vpr, er, er1, f1);
         f1->edge = er;
 
         es->update(es->vertex, et1, es->pair, f2); // face2
@@ -450,6 +500,7 @@ void Face::splitAdjacentFaces(int pointIndex, vector<Face*>& faces, vector<HalfE
         vertexes.push_back(vps);    vertexes.push_back(vpr);    vertexes.push_back(vpq); vertexes.push_back(vpt);
         vertexes.push_back(q);    vertexes.push_back(s);
 
+        // The four outer edges are the only ones that got a new opposite vertex.
         eq->legalize();
         es->legalize();
         et->legalize();
@@ -491,8 +542,13 @@ void Face::splitAdjacentFaces(int pointIndex, vector<Face*>& faces, vector<HalfE
 
 }
 
+/**
+ * Inserts a point that is strictly inside this face, replacing it with three faces that share the
+ * point. This face is kept as the first of them, so pointers to it stay valid.
+ */
 void Face::splitFace(int pointIndex, vector<Face*>& faces, vector<HalfEdge*>& edges, vector<Vertex*>& vertexes)
 {
+    // One Vertex per face corner: see splitAdjacentFaces.
     Vertex* vpq = new Vertex();
     vpq->pointIndex = pointIndex;
 
@@ -546,6 +602,8 @@ void Face::splitFace(int pointIndex, vector<Face*>& faces, vector<HalfEdge*>& ed
     cout.flush();
 }
 
+// Returns nullptr when the point is already a corner of the face. This compares indices, so points
+// that repeat coordinates under a new index are rejected earlier, in Triangulation::addPoint.
 HalfEdge* Face::getEdgeHoldingPoint(int pointIndex) const
 {
     HalfEdge* tfirst = this->edge;
@@ -575,22 +633,24 @@ HalfEdge* Face::getEdgeHoldingPoint(int pointIndex) const
     return nullptr;
 }
 
+// Builds one closed loop of half-edges in the given order. The face is isolated, so no half-edge
+// has a pair.
 HalfEdge* Face::buildFromPoints(const std::vector<int>& pointcloud)
 {
-    int count = pointcloud.size(); // obtengo la cantidad de puntos
-    edge = new HalfEdge();     // se crea el half edge
-    edge->face = this;             // se modifica la cara del edge
-    edge->face->edge = edge;      // se modifica el edge de la cara
-    edge->pair = nullptr;                  //se inicializa el pair  a nullptr
+    int count = pointcloud.size();
+    edge = new HalfEdge();
+    edge->face = this;
+    edge->face->edge = edge;
+    edge->pair = nullptr;
 
-    HalfEdge * cursor = edge;          // se crea un cursor para iterar por el halfedge
-    for (int i = 0; i < count; i++)         // por cada punto se hace lo siguiente
+    HalfEdge * cursor = edge;
+    for (int i = 0; i < count; i++)
     {
-        Vertex* vertex = new Vertex();          // se crea el vertice
-        vertex->pointIndex = pointcloud[i];     // se cambia el punto
-        cursor->vertex = vertex;                // se modifica el vertice del halfedge actual
-        vertex->edge = cursor;                      // se activa el half edge del vertice
-        if (i < count-1)                        // se genera half edge seguiente solo hasta el penultimo half edge
+        Vertex* vertex = new Vertex();
+        vertex->pointIndex = pointcloud[i];
+        cursor->vertex = vertex;
+        vertex->edge = cursor;
+        if (i < count-1)                        // the last one is linked back to the first below
         {
             cursor = new HalfEdge();
             cursor->face = this;
@@ -598,7 +658,7 @@ HalfEdge* Face::buildFromPoints(const std::vector<int>& pointcloud)
             vertex->edge->next = cursor;
         }
     }
-    cursor->next = edge;               // y se agrega el siguiente del ultimo como el primero y se termina.
+    cursor->next = edge;               // close the loop
     return edge;
 }
 

@@ -231,6 +231,7 @@ Face* VertexLocator::getFaceWithPointInside(Vertex* vertex, int& _inside)
     if (vatn == nullptr)
         return face;
 
+    // Two neighbors on each side: more would find the face more often, but cost more per insertion.
     vector<VertexAvlTreeNode*> current_vatn;
     current_vatn.push_back(vatn->leftSibling);
     current_vatn.push_back(vatn->rightSibling);

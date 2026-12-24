@@ -1,0 +1,7 @@
+# Build output
+/build/
+/build-*/
+/cmake-build-*/
+
+# Editor and tool leftovers
+.Rhistory

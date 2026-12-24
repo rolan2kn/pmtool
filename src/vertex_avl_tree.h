@@ -8,6 +8,8 @@
 #include "avl.h"
 #include "HalfEdge.h"
 
+// Groups all the Vertex copies that have the same coordinates. The siblings link the nodes in
+// sorted order, so the neighbors are reached without walking the tree.
 struct VertexAvlTreeNode: public Comparable<VertexAvlTreeNode*>
 {
     vector<Vertex*> sameVertexlist;
@@ -32,6 +34,15 @@ struct VertexAvlTreeNode: public Comparable<VertexAvlTreeNode*>
 
 typedef AvlNode<VertexAvlTreeNode*> VTnode;
 
+/**
+ * Speeds up finding the face that contains a point. Vertices are kept in a balanced tree sorted by
+ * x and then y, so the neighbors of a new point in that order are cheap to find and are likely to
+ * touch the face that contains it.
+ *
+ * It is a heuristic: it can miss, and then Triangulation checks every face.
+ * NOTE: flips do not update every Vertex::edge, so some candidates are outdated. The result is
+ * still correct, because each face is tested before it is returned, but misses are more frequent.
+ */
 class VertexLocator
 {
 private:
